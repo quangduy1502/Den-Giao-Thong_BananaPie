@@ -28,19 +28,7 @@ static void tune_reset_blink(void) {
 }
 
 static void tune_show_color(traffic_color_t color) {
-	if (color == TL_GREEN) {
-		// Nháy xanh 2Hz lệch pha (tắt tuyến kia trước khi bật tuyến này)
-		// để không bao giờ có 2 tuyến cùng xanh tại bất kỳ thời điểm nào
-		if (blink_on) {
-			traffic_set(2, TL_OFF);
-			traffic_set(1, TL_GREEN);
-		} else {
-			traffic_set(1, TL_OFF);
-			traffic_set(2, TL_GREEN);
-		}
-		return;
-	}
-
+	// cả hai tuyến nháy đồng bộ 2Hz với màu đang chỉnh (đỏ, xanh, vàng)
 	if (!blink_on) {
 		traffic_set(1, TL_OFF);
 		traffic_set(2, TL_OFF);
