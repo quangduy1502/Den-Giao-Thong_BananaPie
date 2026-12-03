@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-// số tuyến đèn đang dùng (tối đa 2)
+// số tuyến đèn đang dùng
 #ifndef NUM_LINES
 #define NUM_LINES 2
 #endif
@@ -16,7 +16,7 @@ typedef enum {
     TL_OFF
 } traffic_color_t;
 
-void traffic_init(void);                               // tắt hết đèn
-void traffic_set(uint8_t line, traffic_color_t color); // đặt màu cho tuyến line (1 hoặc 2)
+void traffic_init(void); // tắt hết đèn
+void traffic_set(uint8_t line, traffic_color_t color); // đặt màu cho tuyến line
 
 #endif /* INC_TRAFFIC_LIGHT_H_ */

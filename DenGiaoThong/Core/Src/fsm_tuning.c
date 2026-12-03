@@ -28,7 +28,6 @@ static void tune_reset_blink(void) {
 }
 
 static void tune_show_color(traffic_color_t color) {
-	// cả hai tuyến nháy đồng bộ 2Hz với màu đang chỉnh (đỏ, xanh, vàng)
 	if (!blink_on) {
 		traffic_set(1, TL_OFF);
 		traffic_set(2, TL_OFF);
@@ -134,8 +133,8 @@ void fsm_tuning_run(void) {
 			tune_increase();
 		}
 		if (isButtonPressed(BTN_CONFIRM)) {
-			(void)tune_confirm(); // sai thì không lưu
-			tune_load(); // nạp lại giá trị đã lưu (hoặc giá trị cũ)
+			(void)tune_confirm();
+			tune_load();
 		}
 
 		if (timer_flag[TIMER_TUNING]) {

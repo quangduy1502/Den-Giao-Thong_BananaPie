@@ -60,7 +60,7 @@ void fsm_automatic_run(void) {
         }
         break;
 
-    default:    // trạng thái của chế độ khác
+    default:
         break;
     }
 }

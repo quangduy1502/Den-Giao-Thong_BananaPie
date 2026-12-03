@@ -5,11 +5,9 @@
 #include "traffic_light.h"
 #include <stdbool.h>
 
-// nút đổi chế độ và nút đảo tuyến trong chế độ bằng tay
 #define BUTTON_CHANGE_MODE  0
 #define BUTTON_TOGGLE_LINE  1
 
-// nhấn nút 0 thì xin chuyển sang chế độ chỉnh thời gian (qua bước tất cả đỏ)
 static bool manual_check_change_mode(void) {
     if (isButtonPressed(BUTTON_CHANGE_MODE)) {
         next_status = TUNE_INIT;
@@ -25,15 +23,22 @@ static void manual_select_green(uint8_t active_line) {
     status = active_line == 1 ? MAN_GREEN1_RED2 : MAN_RED1_GREEN2;
 }
 
-// chạy mỗi 10 ms: xử lý chế độ bằng tay và bước chuyển chế độ SWITCH_ALL_RED
+static void manual_start_blink(void) {
+    traffic_set(1, TL_AMBER);
+    traffic_set(2, TL_AMBER);
+    setTimer(TIMER_MANUAL, TIME_BLINK_AMBER);
+    status = MAN_BLINK_AMBER;
+}
+
 void fsm_manual_run(void) {
     static bool all_red_started = false;
+    static bool blink_on = true;
 
     switch (status) {
 
     case MAN_INIT:
         mode = MODE_MANUAL;
-        (void)isButtonPressed(BUTTON_CHANGE_MODE);  // xóa lần nhấn cũ
+        (void)isButtonPressed(BUTTON_CHANGE_MODE); // xóa lần nhấn cũ
         (void)isButtonPressed(BUTTON_TOGGLE_LINE);
         manual_select_green(1);
         break;
@@ -46,7 +51,22 @@ void fsm_manual_run(void) {
 
     case MAN_RED1_GREEN2:
         if (!manual_check_change_mode() && isButtonPressed(BUTTON_TOGGLE_LINE)) {
+            blink_on = true;
+            manual_start_blink();
+        }
+        break;
+
+    case MAN_BLINK_AMBER:
+        if (manual_check_change_mode()) break;
+        if (isButtonPressed(BUTTON_TOGGLE_LINE)) {
             manual_select_green(1);
+            break;
+        }
+        if (timer_flag[TIMER_MANUAL]) {
+            blink_on = !blink_on;
+            traffic_set(1, blink_on ? TL_AMBER : TL_OFF);
+            traffic_set(2, blink_on ? TL_AMBER : TL_OFF);
+            setTimer(TIMER_MANUAL, TIME_BLINK_AMBER);
         }
         break;
 
@@ -63,7 +83,7 @@ void fsm_manual_run(void) {
         }
         break;
 
-    default:    // trạng thái của chế độ khác
+    default:
         break;
     }
 }

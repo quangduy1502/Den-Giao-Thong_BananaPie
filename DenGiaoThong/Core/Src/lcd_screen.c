@@ -45,6 +45,9 @@ static void format_mode(char *line) {
     case MAN_RED1_GREEN2:
         strcpy(line, "MANUAL 1:R 2:G");
         return;
+    case MAN_BLINK_AMBER:
+        strcpy(line, "MANUAL BLINK Y");
+        return;
     case TUNE_RED:
         tuning_color = "RED";
         break;

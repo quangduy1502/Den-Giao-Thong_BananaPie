@@ -8,7 +8,7 @@ typedef struct {
     uint16_t pin_b;
 } traffic_pins_t;
 
-// chân của từng tuyến: tuyến 1 dùng TL1_A, TL1_B; tuyến 2 dùng TL2_A, TL2_B
+// tuyến 1: TL1_A, TL1_B; tuyến 2: TL2_A, TL2_B
 static const traffic_pins_t traffic_pins[2] = {
     { TL1_A_GPIO_Port, TL1_A_Pin, TL1_B_GPIO_Port, TL1_B_Pin },
     { TL2_A_GPIO_Port, TL2_A_Pin, TL2_B_GPIO_Port, TL2_B_Pin },
