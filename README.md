@@ -1,119 +1,89 @@
 # BTL CO3009 – Hệ thống đèn giao thông 2 tuyến
 
-**Môn:** CO3009 – Vi xử lý – Vi điều khiển
-**Nhóm:** <!-- điền số nhóm -->  
-**Thành viên:**
-| Tên | MSSV | Vai trò |
-|-----|------|---------|
-| <!-- TV1 --> | <!-- MSSV --> | Hạ tầng, Scheduler, fsm_manual |
-| <!-- TV2 --> | <!-- MSSV --> | Phần cứng, LCD, DHT20 |
-| <!-- TV3 --> | <!-- MSSV --> | Nút bấm, fsm_automatic, fsm_tuning |
+**Môn:** Vi xử lý – Vi điều khiển (CO3009) – Trường Đại học Bách khoa, ĐHQG-HCM
+**Giảng viên:** TS. Lê Trọng Nhân – **Lớp:** L01 – **Nhóm:** Banana Pi
+
+| Thành viên | MSSV | Phụ trách |
+|---|---|---|
+| Đoàn Nguyễn Phương Duy | 2410490 | button, traffic_light, global, fsm_automatic, fsm_tuning |
+| Đỗ Đăng Khôi | 2411681 | lcd, dht20, lcd_screen |
+| Bùi Quang Duy | 2410482 | scheduler, software_timer, fsm_manual, main, cấu hình phần cứng (.ioc) |
 
 ---
 
-## Mô tả dự án
+## Giới thiệu
 
-Hệ thống điều khiển đèn giao thông 2 tuyến trên mạch **XNUCLEO-F103RB** (STM32F103RB), gồm 3 chế độ hoạt động:
+Hệ thống điều khiển đèn giao thông cho một ngã tư hai tuyến, chạy trên kit **XNUCLEO-F103RB** (STM32F103RB, Cortex-M3, 8 MHz), lập trình bằng C với thư viện HAL trên **STM32CubeIDE**.
 
-- **Automatic**: Đèn tự động chuyển theo chu kỳ cài sẵn
-- **Manual**: Người dùng điều khiển tuyến nào xanh bằng nút bấm
-- **Tuning**: Chỉnh thời gian xanh/vàng/đỏ
+Toàn bộ chương trình chạy trên một **scheduler cộng tác** (`SCH_Update` O(1)) với tick 10 ms từ ngắt TIM2. Chương trình không dùng `HAL_Delay` trong vòng lặp chính, và các máy trạng thái (FSM) không gọi trực tiếp hàm HAL.
 
-Hiển thị chế độ, thời gian, nhiệt độ và độ ẩm lên màn hình LCD qua I2C. Cảm biến DHT20 đọc nhiệt độ và độ ẩm.
+## Chức năng
 
----
+- **Chế độ tự động:** hai tuyến luân phiên đỏ, xanh, vàng. Mặc định xanh 3 s, vàng 2 s, đỏ 5 s (đỏ = xanh + vàng).
+- **Chế độ bằng tay:** chọn tuyến được đi bằng nút nhấn, kèm trạng thái cả hai tuyến chớp vàng.
+- **Chế độ chỉnh thời gian:** chỉnh thời gian đỏ, xanh, vàng trong khoảng 1 s đến 99 s, mỗi lần tăng 1 s. Giá trị chỉ được lưu khi hợp lệ.
+- **Chuyển chế độ an toàn:** mỗi lần đổi chế độ, cả hai tuyến sáng đỏ 1 s.
+- **Màn hình LCD 16×2 (I2C):** dòng 1 hiển thị chế độ và số giây còn lại, dòng 2 hiển thị nhiệt độ và độ ẩm từ cảm biến DHT20 (đọc mỗi 1 s).
+
+## Phần cứng
+
+| Thiết bị | Chân Arduino | Chân STM32 |
+|---|---|---|
+| Đèn giao thông 1 | D3, D4 | PB3, PB5 |
+| Đèn giao thông 2 | D5, D6 | PB4, PB10 |
+| Nút nhấn 1, 2 | D7, D8 | PA8, PA9 |
+| Nút nhấn 3, 4 | D9, D10 | PC7, PB6 |
+| DHT20 (0x38), LCD (0x21) | D15 (SCL), D14 (SDA) | PB8, PB9 |
+| LED heartbeat (LD2) | – | PA5 |
+
+Mã màu của module đèn (tín hiệu 1, tín hiệu 2): `00` tắt, `01` vàng, `10` xanh, `11` đỏ.
+
+## Cách vận hành
+
+Sau khi cấp nguồn hoặc reset, hệ thống vào chế độ tự động. Các nút dùng như sau:
+
+| Nút (chân) | Chế độ tự động | Chế độ bằng tay | Chế độ chỉnh thời gian |
+|---|---|---|---|
+| Nút 1 (D7) | `BUTTON_CHANGE_MODE`: sang chế độ bằng tay | `BUTTON_CHANGE_MODE`: sang chế độ chỉnh | `BTN_CHANGE_MODE`: về chế độ tự động |
+| Nút 2 (D8) | – | `BUTTON_TOGGLE_LINE`: đổi trạng thái đèn | `BTN_SELECT`: chọn đèn (đỏ, xanh, vàng) |
+| Nút 3 (D9) | – | – | `BTN_INCREASE`: tăng 1 s (vượt 99 s về 1 s) |
+| Nút 4 (D10) | – | – | `BTN_CONFIRM`: kiểm tra và lưu |
+
+Vòng chuyển chế độ: **tự động → bằng tay → chỉnh thời gian → tự động**.
+
+## Kiến trúc phần mềm
+
+- **Scheduler:** mảng tĩnh tối đa 15 task, sắp theo `Delay` tương đối. Hỗ trợ task chu kỳ và task one-shot (`Period = 0`).
+- **Task trong hệ thống:** `timer_run`, `button_read`, `fsm_automatic_run`, `fsm_manual_run`, `fsm_tuning_run` (mỗi 10 ms), `task_lcd_update` (10 ms), `task_dht20_request` (1 s), `task_led_pa5` (500 ms), và task one-shot đọc kết quả DHT20.
+- **Software timer:** `TIMER_AUTO`, `TIMER_MANUAL`, `TIMER_TUNING`.
+- **Máy trạng thái:** dùng chung biến `status` trong `global`; chuyển chế độ đi qua trạng thái `SWITCH_ALL_RED`.
 
 ## Cấu trúc thư mục
-Các file và thư mục bên dưới sẽ được bổ sung trong quá trình thực hiện.
+
 ```
-BTL-CO3009-Den-Giao-Thong/
-├── Core/
-│   ├── Inc/
-│   │   ├── global.h          # Biến dùng chung
-│   │   ├── scheduler.h
-│   │   ├── software_timer.h
-│   │   ├── button.h
-│   │   ├── traffic_light.h
-│   │   ├── fsm_automatic.h
-│   │   ├── fsm_manual.h
-│   │   ├── fsm_tuning.h
-│   │   ├── lcd.h
-│   │   └── dht20.h
-│   └── Src/
-│       ├── main.c
-│       ├── global.c
-│       ├── scheduler.c
-│       ├── software_timer.c
-│       ├── button.c
-│       ├── traffic_light.c
-│       ├── fsm_automatic.c
-│       ├── fsm_manual.c
-│       ├── fsm_tuning.c
-│       ├── lcd.c
-│       └── dht20.c
-└── README.md
+Den-Giao-Thong_BananaPie/
+├── README.md
+└── DenGiaoThong/
+    ├── Core/
+    │   ├── Inc/   global.h, scheduler.h, software_timer.h, button.h, traffic_light.h,
+    │   │          fsm_automatic.h, fsm_manual.h, fsm_tuning.h,
+    │   │          dht20.h, lcd.h, lcd_screen.h, main.h, ...
+    │   └── Src/   global.c, scheduler.c, software_timer.c, button.c, traffic_light.c,
+    │              fsm_automatic.c, fsm_manual.c, fsm_tuning.c,
+    │              dht20.c, lcd.c, lcd_screen.c, main.c, ...
+    ├── Drivers/   (HAL và CMSIS do STM32CubeMX sinh)
+    ├── DenGiaoThong.ioc
+    └── STM32F103RBTX_FLASH.ld
 ```
 
----
+## Build và nạp chương trình
 
-## Hướng dẫn build và nạp
-> Hướng dẫn dự kiến; sẽ cập nhật và kiểm tra lại sau khi tạo project STM32CubeIDE.
+1. Clone: `git clone https://github.com/quangduy1502/Den-Giao-Thong_BananaPie.git`
+2. Mở STM32CubeIDE, chọn File → Open Projects from File System, rồi chọn thư mục `DenGiaoThong`.
+3. Kiểm tra cấu hình: board NUCLEO-F103RB, SYS → Debug: Serial Wire.
+4. Build (Ctrl + B) và nạp xuống mạch (Run).
 
-### Yêu cầu
-- **STM32CubeIDE** (phiên bản 1.13 trở lên)
-- Mạch **XNUCLEO-F103RB** kết nối qua cáp USB
-- Module đèn giao thông ×2, module nút bấm ×2, LCD I2C, cảm biến DHT20
+## Nhánh
 
-### Build
-1. Mở STM32CubeIDE
-2. **File → Import → Existing Projects into Workspace**
-3. Chọn thư mục repo này
-4. Click **Build** (Ctrl+B)
-
-### Nạp vào mạch
-> ⚠️ Đảm bảo đã cấu hình **SYS → Debug = Serial Wire** trong file `.ioc` trước khi nạp lần đầu!
-
-1. Kết nối mạch XNUCLEO-F103RB qua USB
-2. Click **Run** (F11) hoặc chọn **Run → Run As → STM32 C/C++ Application**
-
----
-
-## Phân công và mốc thời gian
-
-| Deadline | Việc | Người |
-|----------|------|-------|
-| 12/11 | Repo GitHub + dự án CubeIDE + `.ioc` | TV1 |
-| 16/11 | Scheduler O(1) + Software Timer | TV1 |
-| 18/11 | Driver LCD | TV2 |
-| 18/11 | Module button + traffic_light | TV3 |
-| 20/11 | Driver DHT20 | TV2 |
-| 20/11 | fsm_automatic | TV3 |
-| 21/11 | fsm_manual + chuyển chế độ | TV1 |
-| 22/11 | Màn hình LCD cho từng chế độ | TV2 |
-| 22/11 | fsm_tuning | TV3 |
-| **22/11** | **Nạp lần đầu vào mạch (hạn chung)** | **Cả nhóm** |
-| 3/12 | Báo cáo + README + tag v1.0-final | Cả nhóm |
-
----
-
-## Quy ước code
-
-- **Tên file:** chữ thường, gạch dưới → `fsm_automatic.c`
-- **Tên hàm:** đặt rõ chức năng, ví dụ `button_read()`; scheduler dùng các hàm theo đề như `SCH_Init()`, `SCH_Add_Task()`
-- **HAL** chỉ nằm trong module phần cứng và `main.c`; các file `fsm_*.c` **không gọi HAL**
-- **Không dùng** `HAL_Delay` trong chương trình chính
-- Mỗi người làm nhánh `feature/tên-mình`, gộp vào `dev`, cuối cùng vào `main`
-- Thông điệp commit rõ ràng: `scheduler: add one-shot task support`
-
----
-
-## Commit hash nộp bài
-
-Tag: `v1.0-final`  
-Commit hash: <!-- điền sau khi tag -->
-
----
-
-## Link LMS
-
-<!-- điền link đăng ký nhóm trên LMS -->
+- `main`: nhánh chính, tích hợp các phần của từng thành viên.
+- `final`: bản nộp bài.
